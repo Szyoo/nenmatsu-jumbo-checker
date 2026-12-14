@@ -114,19 +114,14 @@
   background: #000;
 }
 
-#scanVideo,
-#scanCanvas {
+#scanVideo {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
 
-#scanCanvas {
-  display: none;
-}
-
-/* 取景引导框：位置与 main.js runOcr 的裁剪比例一致 */
+/* 取景引导框：ocr.js 按这两个框在屏幕上的实际位置裁剪，改位置不用动脚本 */
 .scan-guide {
   position: absolute;
   inset: 0;

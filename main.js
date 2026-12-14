@@ -5,6 +5,7 @@ import { mountOverlay } from "@szyyw/design/overlay.js";
 import { attachMenu } from "@szyyw/design/menu.js";
 import { enhanceIcons, iconSvg } from "@szyyw/design/icons.js";
 import { autoUpdate, focusInput } from "@szyyw/design/webapp.js";
+import { frameRectFor, recognizeTicket, snapshot, warmUpOcr } from "./ocr.js";
 
 async function loadData(key) {
   const res = await fetch(`./data/${key}.json`, { cache: "no-store" });
@@ -194,6 +195,7 @@ const I18N = {
     scan_tip: "票面の組と番号を合わせてください",
     scan_loading: "認識中...",
     scan_ok: "認識成功",
+    scan_check: "赤枠の項目を確認・修正してください",
     scan_guide_group: "123組",
     scan_guide_number: "123456",
     scan_upload: "画像をアップロード",
@@ -330,6 +332,7 @@ const I18N = {
     scan_tip: "请对准票面中的组和号",
     scan_loading: "识别中...",
     scan_ok: "识别成功",
+    scan_check: "标红的项不太确定，请核对或修改",
     scan_guide_group: "123組",
     scan_guide_number: "123456",
     scan_upload: "上传图片",
@@ -466,6 +469,7 @@ const I18N = {
     scan_tip: "Align the group and number on your ticket",
     scan_loading: "Scanning...",
     scan_ok: "Scan complete",
+    scan_check: "Please check the highlighted fields",
     scan_guide_group: "123組",
     scan_guide_number: "123456",
     scan_upload: "Upload image",
@@ -1017,12 +1021,12 @@ function updateScanConfirm() {
 async function openScanModal() {
   const modal = document.getElementById("scanModal");
   const video = document.getElementById("scanVideo");
-  const canvas = document.getElementById("scanCanvas");
   const status = document.getElementById("scanStatus");
   const groupEl = document.getElementById("scanGroup");
   const numberEl = document.getElementById("scanNumber");
-  if (!modal || !video || !canvas || !status) return;
+  if (!modal || !video || !status) return;
   openOverlay(modal, closeScanModal);
+  warmUpOcr();
   modal.classList.add("scan-only");
   modal.classList.remove("show-result");
   status.textContent = t("scan_tip");
@@ -1032,10 +1036,15 @@ async function openScanModal() {
   scanState.number = "";
   if (groupEl) groupEl.value = "";
   if (numberEl) numberEl.value = "";
+  markScanField(groupEl, true);
+  markScanField(numberEl, true);
   updateScanConfirm();
 
   try {
-    scanState.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    scanState.stream = await navigator.mediaDevices.getUserMedia({
+      // 分辨率越高，小字裁出来越清楚；设备给不到时自动降级
+      video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
+    });
     video.srcObject = scanState.stream;
     await video.play();
   } catch (e) {
@@ -1057,133 +1066,54 @@ function closeScanModal() {
   }
 }
 
+function markScanField(el, ok) {
+  if (!el) return;
+  if (ok) el.removeAttribute("aria-invalid");
+  else el.setAttribute("aria-invalid", "true");
+}
+
 async function runOcr() {
   const video = document.getElementById("scanVideo");
-  const canvas = document.getElementById("scanCanvas");
   const status = document.getElementById("scanStatus");
   const groupEl = document.getElementById("scanGroup");
   const numberEl = document.getElementById("scanNumber");
   const confirmBtn = document.getElementById("scanConfirm");
   const modal = document.getElementById("scanModal");
   const rawEl = document.getElementById("scanRaw");
-  if (!video || !canvas || !status || !groupEl || !numberEl) return;
-
-  if (scanState.busy) return;
+  const groupBox = document.querySelector(".scan-box-group");
+  const numberBox = document.querySelector(".scan-box-number");
+  if (!video || !status || !groupEl || !numberEl || !groupBox || !numberBox) return;
+  if (scanState.busy || !video.videoWidth) return;
   scanState.busy = true;
-  const w = video.videoWidth || 640;
-  const h = video.videoHeight || 360;
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  ctx.drawImage(video, 0, 0, w, h);
 
-  function makeCrop(x, y, width, height) {
-    const c = document.createElement("canvas");
-    c.width = width;
-    c.height = height;
-    const cctx = c.getContext("2d");
-    if (!cctx) return null;
-    cctx.filter = "grayscale(1) contrast(1.6)";
-    cctx.drawImage(canvas, x, y, width, height, 0, 0, width, height);
-    const img = cctx.getImageData(0, 0, width, height);
-    const data = img.data;
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i];
-      const g = data[i + 1];
-      const b = data[i + 2];
-      const max = Math.max(r, g, b);
-      const min = Math.min(r, g, b);
-      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      const isDark = lum < 85 && (max - min) < 40;
-      if (isDark) {
-        data[i] = 0;
-        data[i + 1] = 0;
-        data[i + 2] = 0;
-        data[i + 3] = 255;
-      } else {
-        data[i] = 255;
-        data[i + 1] = 255;
-        data[i + 2] = 255;
-        data[i + 3] = 255;
-      }
-    }
-    cctx.putImageData(img, 0, 0);
-    return c;
-  }
-
-  function insetRect(rect, padRatio = 0.08) {
-    const padX = Math.floor(rect.w * padRatio);
-    const padY = Math.floor(rect.h * padRatio);
-    return {
-      x: rect.x + padX,
-      y: rect.y + padY,
-      w: rect.w - padX * 2,
-      h: rect.h - padY * 2
-    };
-  }
-
-  const groupRect = insetRect({
-    x: Math.floor(w * 0.30),
-    y: Math.floor(h * 0.26),
-    w: Math.floor(w * 0.40),
-    h: Math.floor(h * 0.18)
-  });
-  const numberRect = insetRect({
-    x: Math.floor(w * 0.24),
-    y: Math.floor(h * 0.54),
-    w: Math.floor(w * 0.52),
-    h: Math.floor(h * 0.20)
-  });
-  const groupCrop = makeCrop(groupRect.x, groupRect.y, groupRect.w, groupRect.h);
-  const numberCrop = makeCrop(numberRect.x, numberRect.y, numberRect.w, numberRect.h);
-  if (!groupCrop || !numberCrop) return;
+  // 取景框按屏幕上的位置换算到原始画面（要在切到结果页、取景区隐藏之前量）
+  const rects = { group: frameRectFor(video, groupBox), number: frameRectFor(video, numberBox) };
+  const frame = snapshot(video);
   status.textContent = t("scan_loading");
   if (rawEl) rawEl.textContent = "";
-  if (modal) {
-    modal.classList.remove("scan-only");
-    modal.classList.add("show-result");
-  }
+  modal?.classList.remove("scan-only");
+  modal?.classList.add("show-result");
 
   try {
-    const groupRes = await Tesseract.recognize(groupCrop, "jpn", {
-      tessedit_char_whitelist: "0123456789組",
-      tessedit_char_blacklist: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZぁ-んァ-ヶ一-龯々〆〤ー・！!？?。、，．.／/（）()［］[]【】{}「」『』〜~＠@＃#％%＆&＋+－-＝=＊*：:；;＜>＜＞“”\"'`^|\\_",
-      tessedit_pageseg_mode: "6"
-    });
-    const numberRes = await Tesseract.recognize(numberCrop, "jpn", {
-      tessedit_char_whitelist: "0123456789",
-      tessedit_char_blacklist: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZぁ-んァ-ヶ一-龯々〆〤ー・！!？?。、，．.／/（）()［］[]【】{}「」『』〜~＠@＃#％%＆&＋+－-＝=＊*：:；;＜>＜＞“”\"'`^|\\_",
-      tessedit_pageseg_mode: "6"
-    });
-    const groupRaw = (groupRes.data.text || "").trim();
-    const numberRaw = (numberRes.data.text || "").trim();
+    if (!rects.group || !rects.number) throw new Error("ROI");
+    const res = await recognizeTicket(frame, rects);
     if (rawEl) {
-      rawEl.textContent = `${t("scan_raw_group")}:\n${groupRaw}\n\n${t("scan_raw_number")}:\n${numberRaw}`.trim();
+      rawEl.textContent = [
+        `${t("scan_raw_group")}: ${res.group.raw || "-"} (conf ${res.group.conf})`,
+        `${t("scan_raw_number")}: ${res.number.raw || "-"} (conf ${res.number.conf})`,
+      ].join("\n");
     }
-    const groupText = groupRaw.replace(/[^0-9組]/g, " ");
-    const numberText = numberRaw.replace(/[^0-9]/g, " ");
-
-    const groupMatch = groupText.match(/(\d{1,3})\s*組/);
-    let group = groupMatch ? groupMatch[1].padStart(3, "0") : "";
-    if (!group) {
-      const digitGroups = (groupText.match(/\d+/g) || []).filter(x => x.length <= 3);
-      if (digitGroups.length) group = digitGroups[digitGroups.length - 1].padStart(3, "0");
-    }
-    const numCandidates = (numberText.match(/\d{6,}/g) || []);
-    const number = numCandidates.length ? numCandidates[0].slice(0, 6) : "";
-    scanState.group = group;
-    scanState.number = number;
-    groupEl.value = group || "";
-    numberEl.value = number || "";
-    const ok = Boolean(groupEl.value && numberEl.value);
-    status.textContent = ok ? t("scan_ok") : t("scan_tip");
+    scanState.group = res.group.value;
+    scanState.number = res.number.value;
+    groupEl.value = res.group.value || "";
+    numberEl.value = res.number.value || "";
+    markScanField(groupEl, res.group.ok);
+    markScanField(numberEl, res.number.ok);
+    status.textContent = res.group.ok && res.number.ok ? t("scan_ok") : t("scan_check");
     updateScanConfirm();
-    if (modal) modal.classList.add("show-result");
   } catch (e) {
     status.textContent = `${t("error_prefix")}: ${e.message || e}`;
     if (confirmBtn) confirmBtn.disabled = true;
-    if (modal) modal.classList.add("show-result");
   } finally {
     scanState.busy = false;
   }
@@ -1200,8 +1130,12 @@ document.getElementById("scanRetry").addEventListener("click", () => {
   }
 });
 document.getElementById("scanCapture").addEventListener("click", runOcr);
-document.getElementById("scanGroup").addEventListener("input", updateScanConfirm);
-document.getElementById("scanNumber").addEventListener("input", updateScanConfirm);
+["scanGroup", "scanNumber"].forEach(id => {
+  document.getElementById(id).addEventListener("input", (e) => {
+    markScanField(e.target, true);
+    updateScanConfirm();
+  });
+});
 document.getElementById("scanConfirm").addEventListener("click", () => {
   const groupEl = document.getElementById("scanGroup");
   const numberEl = document.getElementById("scanNumber");
