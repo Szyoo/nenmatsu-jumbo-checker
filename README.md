@@ -27,7 +27,7 @@ python3 -m http.server 8000
 # 浏览器访问 http://localhost:8000/
 ```
 
-拍照识别依赖摄像头权限，仅在 `localhost` 或 HTTPS 下可用。在线版本：https://szyoo.github.io/nenmatsu-jumbo-checker/
+拍照识别依赖摄像头权限，仅在 `localhost` 或 HTTPS 下可用。在线版本：https://jumbo.szyyw.xyz/
 
 ## 用法
 1. 选择种类和回号。
@@ -48,7 +48,7 @@ python3 -m http.server 8000
 前後賞、組違い賞由 1 等号码自动推算，其金额写在 `main.js` 的 `checkWin` 中，不在数据文件里。
 
 ### 分享链接
-`?import=<短文本>` 会在打开页面时自动导入号码列表。短文本每张彩票占 4 字节（组 10 位 + 番号 20 位），以 URL 安全的 Base64 编码；链接前缀由 `main.js` 中的 `SHARE_BASE_URL` 决定。
+`?import=<短文本>` 会在打开页面时自动导入号码列表。短文本每张彩票占 4 字节（组 10 位 + 番号 20 位），以 URL 安全的 Base64 编码；链接前缀取当前页面地址（`main.js` 中的 `SHARE_BASE_URL`）。
 
 ## 数据文件
 `data/<年>_<jumbo|mini>_<回号>.json`：

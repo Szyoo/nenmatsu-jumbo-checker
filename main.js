@@ -938,7 +938,8 @@ function decodeEntries(token) {
   return items;
 }
 
-const SHARE_BASE_URL = "https://szyoo.github.io/nenmatsu-jumbo-checker/";
+// 分享链接指向当前页面（去掉查询串和锚点）
+const SHARE_BASE_URL = new URL("./", location.href).href;
 let qrInstance = null;
 
 function buildShareUrl(code) {
@@ -1564,7 +1565,8 @@ document.getElementById("add").addEventListener("click", () => {
 
   groupInput.value = "";
   numberInput.value = "";
-  groupInput.focus();
+  // 触屏上不主动弹键盘（设计包 focusInput）
+  webappReady.then((m) => m?.focusInput(groupInput));
 });
 
 document.getElementById("check").addEventListener("click", async () => {
@@ -1759,3 +1761,20 @@ function triggerFireworks(rank = 8) {
   requestAnimationFrame(tick);
   window.addEventListener("resize", resize, { once: true });
 }
+
+// 主屏 Web App：设计包 webapp.js（不可变版本）。页面 data-version 是部署时写入的提交号，
+// 与 /version.json 不同就自动刷新；本地直接打开时是占位符，不启用。
+const DESIGN_WEBAPP_URL = "https://design.szyyw.xyz/v0.33.3/webapp.js";
+const webappReady = import(DESIGN_WEBAPP_URL).catch(() => null);
+webappReady.then((m) => {
+  const current = document.documentElement.dataset.version;
+  if (!m || !current || current.startsWith("__")) return;
+  m.autoUpdate({
+    current,
+    check: async () => {
+      const res = await fetch("./version.json", { cache: "no-store" });
+      if (!res.ok) return null;
+      return (await res.json()).version;
+    },
+  });
+});
