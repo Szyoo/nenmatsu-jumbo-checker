@@ -1618,13 +1618,14 @@ syncSortMenu();
 enhanceIcons();
 applyI18n(currentLang);
 
-// 工具位：明暗、外观（背景主题）、语言；不接门户 SSO（portal: null），外观只存本浏览器
+// 工具位：应用切换器、账户、明暗、外观（背景主题）、语言。站点本身免登录；切换器与账户菜单直接读门户
+// （会话 cookie 在 .szyyw.xyz 全域共享），登录过门户就能看到站点列表。外观只存本浏览器
 mountChrome({
   background: document.querySelector(".bg-layer"),
   persist: "localStorage",
   cookiePrefix: "jumbo_",
   locale: currentLang,
-  portal: null,
+  portal: "https://szyyw.xyz",
   appearance: { dotField: { note: true, update: false } },
   localeToggle: { locales: LANGS, onChange: setLang },
 });
