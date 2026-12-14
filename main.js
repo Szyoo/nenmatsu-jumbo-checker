@@ -1,3 +1,11 @@
+// 页面骨架、工具位（明暗 / 外观 / 语言）、toast、弹层、菜单、主屏 Web App 都来自设计包 @szyyw/design（index.html 的 import map）
+import { mountChrome } from "@szyyw/design/chrome.js";
+import { toast } from "@szyyw/design/toast.js";
+import { mountOverlay } from "@szyyw/design/overlay.js";
+import { attachMenu } from "@szyyw/design/menu.js";
+import { enhanceIcons, iconSvg } from "@szyyw/design/icons.js";
+import { autoUpdate, focusInput } from "@szyyw/design/webapp.js";
+
 async function loadData(key) {
   const res = await fetch(`./data/${key}.json`, { cache: "no-store" });
   if (!res.ok) throw new Error(t("error_load").replace("{key}", key));
@@ -555,24 +563,39 @@ const I18N = {
   }
 };
 
-let currentLang = "zh";
+const LANG_KEY = "jumbo_lang";
+const LANGS = ["zh", "ja", "en"];
+let currentLang = readSavedLang();
 let currentSort = "added";
 let lastResults = null;
 const entries = [];
-let toastTimer = null;
 let winTimer = null;
 let winActive = false;
 let winStageTimer = null;
+let sortMenu = null;
 
-function showToast(message) {
-  const toast = document.getElementById("toast");
-  if (!toast || !message) return;
-  toast.textContent = message;
-  toast.classList.add("is-visible");
-  if (toastTimer) window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => {
-    toast.classList.remove("is-visible");
-  }, 1800);
+function readSavedLang() {
+  try {
+    const saved = localStorage.getItem(LANG_KEY);
+    if (LANGS.includes(saved)) return saved;
+  } catch {}
+  return "zh";
+}
+
+function showToast(message, tone) {
+  if (!message) return;
+  toast(message, tone ? { tone } : undefined);
+}
+
+function setTotalText(text, isError = false) {
+  const totalEl = document.getElementById("resultTotal");
+  if (!totalEl) return;
+  totalEl.textContent = text;
+  totalEl.classList.toggle("is-error", isError);
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
 function showWinOverlay(total, results, bestRank) {
@@ -661,8 +684,6 @@ function t(key) {
 function applyI18n(lang) {
   currentLang = lang in I18N ? lang : "ja";
   document.documentElement.lang = currentLang;
-  const langSelect = document.getElementById("lang");
-  if (langSelect) langSelect.value = currentLang;
   document.querySelectorAll("[data-i18n]").forEach(el => {
     const k = el.getAttribute("data-i18n");
     el.textContent = t(k);
@@ -679,123 +700,32 @@ function applyI18n(lang) {
     const k = el.getAttribute("data-i18n-title");
     if (k) el.setAttribute("title", t(k));
   });
-  const scanBtn = document.getElementById("scan");
-  const scanMobile = document.getElementById("scanMobile");
-  if (scanBtn) scanBtn.textContent = t("scan_btn_note");
-  if (scanMobile) scanMobile.textContent = t("scan_btn_note");
-  const scanPreview = document.querySelector(".scan-preview");
-  if (scanPreview) scanPreview.dataset.drop = t("scan_drop");
-  updateLangIndicator();
-  updateThemeButton(document.body.classList.contains("theme-night"));
   if (lastResults) {
-    renderResultList(lastResults);
+    renderResultList(lastResults, { celebrate: false });
   } else {
     renderEntryList();
   }
 }
 
-function applyTheme(isNight) {
-  document.body.classList.toggle("theme-night", isNight);
-  updateThemeButton(isNight);
+function setLang(lang) {
+  applyI18n(lang);
+  try {
+    localStorage.setItem(LANG_KEY, currentLang);
+  } catch {}
 }
-
-function updateThemeButton(isNight) {
-  const btn = document.getElementById("theme");
-  if (!btn) return;
-  const label = isNight ? t("theme_night") : t("theme_day");
-  btn.setAttribute("aria-pressed", String(isNight));
-  btn.setAttribute("aria-label", label);
-  btn.setAttribute("title", label);
-}
-
-function updateLangIndicator() {
-  const langBtn = document.getElementById("langBtn");
-  if (!langBtn) return;
-  const indicator = langBtn.querySelector(".lang-indicator");
-  if (!indicator) return;
-  const map = { ja: "日", zh: "中", en: "EN" };
-  const nameMap = { ja: "日本語", zh: "中文", en: "English" };
-  indicator.textContent = map[currentLang] || "日";
-  const label = `${t("lang_label")}: ${nameMap[currentLang] || "日本語"}`;
-  langBtn.setAttribute("aria-label", label);
-  langBtn.setAttribute("title", label);
-}
-
-function initI18nAndTheme() {
-  const langSelect = document.getElementById("lang");
-  if (langSelect) {
-    langSelect.addEventListener("change", () => applyI18n(langSelect.value));
-  }
-  const themeBtn = document.getElementById("theme");
-  if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-      const isNight = !document.body.classList.contains("theme-night");
-      applyTheme(isNight);
-    });
-  }
-  applyI18n(langSelect ? langSelect.value : "ja");
-  applyTheme(false);
-}
-
-initI18nAndTheme();
-
-function setupLangMenu() {
-  const langBtn = document.getElementById("langBtn");
-  const langMenu = document.getElementById("langMenu");
-  if (!langBtn || !langMenu) return;
-
-  function closeMenu() {
-    langMenu.classList.remove("is-open");
-  }
-
-  langBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    langMenu.classList.toggle("is-open");
-  });
-
-  langMenu.querySelectorAll(".lang-item").forEach(item => {
-    item.addEventListener("click", () => {
-      const lang = item.dataset.lang;
-      if (lang) applyI18n(lang);
-      closeMenu();
-    });
-  });
-
-  document.addEventListener("click", closeMenu);
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeMenu();
-  });
-}
-
-setupLangMenu();
-
-function syncHeaderHeight() {
-  const header = document.querySelector(".header-block");
-  if (!header) return;
-  const height = Math.ceil(header.getBoundingClientRect().height);
-  document.documentElement.style.setProperty("--header-height", `${height}px`);
-}
-
-window.addEventListener("resize", syncHeaderHeight);
-window.addEventListener("load", syncHeaderHeight);
-syncHeaderHeight();
 
 function setupRoundSwitch() {
   const roundSelect = document.getElementById("round");
   const typeButtons = Array.from(document.querySelectorAll(".type-btn"));
-  const typeSwitch = document.querySelector(".type-switch");
   const latestBtn = document.getElementById("latest");
-  if (!roundSelect || typeButtons.length === 0 || !latestBtn || !typeSwitch) return;
+  if (!roundSelect || typeButtons.length === 0 || !latestBtn) return;
 
   const allOptions = Array.from(roundSelect.options).map(opt => opt.cloneNode(true));
 
   function setActiveType(type) {
     typeButtons.forEach(btn => {
-      const active = btn.dataset.type === type;
-      btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-pressed", String(active));
+      btn.setAttribute("aria-pressed", String(btn.dataset.type === type));
     });
-    typeSwitch.dataset.active = type;
     roundSelect.innerHTML = "";
     const filtered = allOptions.filter(opt => opt.dataset.type === type);
     filtered.forEach(opt => roundSelect.appendChild(opt.cloneNode(true)));
@@ -821,7 +751,7 @@ function setupRoundSwitch() {
   });
 
   latestBtn.addEventListener("click", () => {
-    const active = typeButtons.find(btn => btn.classList.contains("is-active"));
+    const active = typeButtons.find(btn => btn.getAttribute("aria-pressed") === "true");
     const type = active ? active.dataset.type : "jumbo";
     const latest = getLatestOption(type);
     if (latest) {
@@ -854,15 +784,13 @@ function importFromUrl() {
 importFromUrl();
 
 function getBuyType() {
-  const active = document.querySelector(".tab-btn.is-active");
+  const active = document.querySelector('.buy-btn[aria-pressed="true"]');
   return active ? active.dataset.buy : "bara";
 }
 
 function setBuyType(type) {
-  document.querySelectorAll(".tab-btn").forEach(btn => {
-    const active = btn.dataset.buy === type;
-    btn.classList.toggle("is-active", active);
-    btn.setAttribute("aria-pressed", String(active));
+  document.querySelectorAll(".buy-btn").forEach(btn => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.buy === type));
   });
 }
 
@@ -958,61 +886,57 @@ function getShareCode() {
   return "";
 }
 
+function removeButton() {
+  return `<button class="btn-icon remove" type="button" aria-label="${escapeHtml(t("remove_label"))}" title="${escapeHtml(t("remove_label"))}">${iconSvg("x")}</button>`;
+}
+
+function setSortVisible(visible) {
+  const sortWrap = document.getElementById("sortWrap");
+  if (sortWrap) sortWrap.hidden = !visible;
+  if (!visible) sortMenu?.close();
+}
+
 function renderEntryList() {
-  const totalEl = document.getElementById("resultTotal");
   const listEl = document.getElementById("resultList");
-  if (!listEl || !totalEl) return;
+  if (!listEl) return;
   if (entries.length === 0) {
-    totalEl.textContent = t("empty_list");
+    setTotalText(t("empty_list"));
     listEl.innerHTML = "";
     return;
   }
-  totalEl.textContent = t("added_count").replace("{count}", String(entries.length));
+  setTotalText(t("added_count").replace("{count}", String(entries.length)));
   listEl.innerHTML = entries.map(e => `
-      <li class="result-item" data-key="${e.group}-${e.number}">
-        <span class="badge">📌</span>
-        <span>${formatGroupNumber(e.group, e.number)}</span>
-        <button class="remove" type="button" aria-label="${t("remove_label")}">✕</button>
+      <li class="list-row compact result-item" data-key="${e.group}-${e.number}">
+        <span class="row-main"><span class="row-title num">${escapeHtml(formatGroupNumber(e.group, e.number))}</span></span>
+        <span class="row-end">${removeButton()}</span>
       </li>
     `).join("");
 }
 
 function resetResultView() {
-  const sortWrap = document.getElementById("sortWrap");
-  if (sortWrap) {
-    sortWrap.classList.remove("is-visible");
-    sortWrap.setAttribute("aria-hidden", "true");
-  }
+  setSortVisible(false);
   lastResults = null;
 }
 
-function renderResultList(results = []) {
-  const totalEl = document.getElementById("resultTotal");
+function renderResultList(results = [], { celebrate = true } = {}) {
   const listEl = document.getElementById("resultList");
-  const sortWrap = document.getElementById("sortWrap");
-  if (!totalEl || !listEl) return;
+  if (!listEl) return;
 
   if (results.length === 0) {
-    totalEl.textContent = t("empty_list");
+    setTotalText(t("empty_list"));
     listEl.innerHTML = "";
-    if (sortWrap) {
-      sortWrap.classList.remove("is-visible");
-      sortWrap.setAttribute("aria-hidden", "true");
-    }
+    setSortVisible(false);
     return;
   }
 
   lastResults = results;
-  if (sortWrap) {
-    sortWrap.classList.add("is-visible");
-    sortWrap.setAttribute("aria-hidden", "false");
-  }
+  setSortVisible(true);
 
   const display = sortResults(results, currentSort);
   const total = results.reduce((sum, r) => sum + r.total, 0);
   const bestRank = getBestRank(results);
-  totalEl.textContent = `${t("total")}: ${yen(total)}`;
-  if (total > 0) {
+  setTotalText(`${t("total")}: ${yen(total)}`);
+  if (celebrate && total > 0) {
     if (bestRank < 7) {
       showWinOverlay(total, results, bestRank);
     } else {
@@ -1020,14 +944,19 @@ function renderResultList(results = []) {
     }
   }
   listEl.innerHTML = display.map(r => {
-    const emoji = r.total > 0 ? "🎉" : "❌";
-    const amount = r.total > 0 ? yen(r.total) : yen(0);
+    const win = r.total > 0;
+    const prizes = win ? (r.hits || []).map(h => translatePrizeName(h.name)).join(" · ") : "";
     return `
-      <li class="result-item" data-key="${r.group}-${r.number}">
-        <span class="badge">${emoji}</span>
-        <span>${formatGroupNumber(r.group, r.number)}</span>
-        <span class="amount">${amount}${r.total > 0 ? ' <span class="amount-emoji">🎉</span>' : ""}</span>
-        <button class="remove" type="button" aria-label="${t("remove_label")}">✕</button>
+      <li class="list-row compact result-item" data-key="${r.group}-${r.number}">
+        <span class="row-lead"><span class="dot ${win ? "warn" : "idle"}"></span></span>
+        <span class="row-main">
+          <span class="row-title num">${escapeHtml(formatGroupNumber(r.group, r.number))}</span>
+          ${prizes ? `<span class="row-sub">${escapeHtml(prizes)}</span>` : ""}
+        </span>
+        <span class="row-end">
+          <span class="result-amount num${win ? " is-win" : ""}">${yen(r.total)}</span>
+          ${removeButton()}
+        </span>
       </li>
     `;
   }).join("");
@@ -1052,7 +981,7 @@ function sortResults(results, sortKey) {
 }
 
 function setupBuyTabs() {
-  document.querySelectorAll(".tab-btn").forEach(btn => {
+  document.querySelectorAll(".buy-btn").forEach(btn => {
     btn.addEventListener("click", () => {
       setBuyType(btn.dataset.buy);
       updateBuyHint();
@@ -1063,8 +992,7 @@ function setupBuyTabs() {
 function updateBuyHint() {
   const hint = document.querySelector("[data-buy-hint]");
   if (!hint) return;
-  const show = getBuyType() === "renban";
-  hint.style.display = show ? "block" : "none";
+  hint.hidden = getBuyType() !== "renban";
 }
 
 setupBuyTabs();
@@ -1094,9 +1022,9 @@ async function openScanModal() {
   const groupEl = document.getElementById("scanGroup");
   const numberEl = document.getElementById("scanNumber");
   if (!modal || !video || !canvas || !status) return;
-  modal.classList.add("is-open", "scan-only");
+  openOverlay(modal, closeScanModal);
+  modal.classList.add("scan-only");
   modal.classList.remove("show-result");
-  modal.setAttribute("aria-hidden", "false");
   status.textContent = t("scan_tip");
   const confirmBtn = document.getElementById("scanConfirm");
   if (confirmBtn) confirmBtn.disabled = true;
@@ -1119,8 +1047,8 @@ function closeScanModal() {
   const modal = document.getElementById("scanModal");
   const video = document.getElementById("scanVideo");
   if (modal) {
-    modal.classList.remove("is-open", "scan-only", "show-result");
-    modal.setAttribute("aria-hidden", "true");
+    closeOverlay(modal);
+    modal.classList.remove("scan-only", "show-result");
   }
   if (video) video.pause();
   if (scanState.stream) {
@@ -1262,9 +1190,7 @@ async function runOcr() {
 }
 
 document.getElementById("scan").addEventListener("click", openScanModal);
-document.getElementById("scanMobile")?.addEventListener("click", openScanModal);
 document.getElementById("scanClose").addEventListener("click", closeScanModal);
-document.getElementById("scanCloseCam").addEventListener("click", closeScanModal);
 document.getElementById("scanRetry").addEventListener("click", () => {
   updateScanConfirm();
   const modal = document.getElementById("scanModal");
@@ -1368,10 +1294,7 @@ document.getElementById("exportQr")?.addEventListener("click", async () => {
   }
   const modal = document.getElementById("qrModal");
   const canvas = document.getElementById("qrCanvas");
-  if (modal) {
-    modal.classList.add("is-open");
-    modal.setAttribute("aria-hidden", "false");
-  }
+  if (modal) openOverlay(modal, () => closeOverlay(modal));
   const urlText = document.getElementById("qrUrlText");
   if (urlText) urlText.textContent = url;
   if (!canvas || !window.QRCode) {
@@ -1398,10 +1321,7 @@ document.getElementById("exportQr")?.addEventListener("click", async () => {
 });
 
 document.getElementById("qrClose")?.addEventListener("click", () => {
-  const modal = document.getElementById("qrModal");
-  if (!modal) return;
-  modal.classList.remove("is-open");
-  modal.setAttribute("aria-hidden", "true");
+  closeOverlay(document.getElementById("qrModal"));
 });
 
 document.getElementById("qrSave")?.addEventListener("click", () => {
@@ -1463,41 +1383,27 @@ document.getElementById("qrUrlCopy")?.addEventListener("click", async () => {
   }
 });
 
-document.getElementById("sortBtn")?.addEventListener("click", () => {
-  const menu = document.getElementById("sortMenu");
-  const btn = document.getElementById("sortBtn");
-  if (!menu || !btn) return;
-  const open = menu.classList.toggle("is-open");
-  btn.setAttribute("aria-expanded", String(open));
-});
-
 document.getElementById("sortMenu")?.addEventListener("click", (e) => {
   const item = e.target.closest("button[data-sort]");
   if (!item) return;
   currentSort = item.dataset.sort;
-  const menu = document.getElementById("sortMenu");
-  const btn = document.getElementById("sortBtn");
-  if (menu) menu.classList.remove("is-open");
-  if (btn) btn.setAttribute("aria-expanded", "false");
-  if (lastResults) renderResultList(lastResults);
+  syncSortMenu();
+  if (lastResults) renderResultList(lastResults, { celebrate: false });
 });
 
-document.addEventListener("click", (e) => {
-  const menu = document.getElementById("sortMenu");
-  const btn = document.getElementById("sortBtn");
-  if (!menu || !btn) return;
-  if (menu.contains(e.target) || btn.contains(e.target)) return;
-  menu.classList.remove("is-open");
-  btn.setAttribute("aria-expanded", "false");
-});
+function syncSortMenu() {
+  document.querySelectorAll("#sortMenu [data-sort]").forEach(item => {
+    item.setAttribute("aria-checked", String(item.dataset.sort === currentSort));
+    item.setAttribute("role", "menuitemradio");
+  });
+}
 
 document.getElementById("showPrizes")?.addEventListener("click", async () => {
   const modal = document.getElementById("prizeModal");
   const listEl = document.getElementById("prizeList");
   const metaEl = document.getElementById("prizeMeta");
   if (!modal || !listEl || !metaEl) return;
-  modal.classList.add("is-open");
-  modal.setAttribute("aria-hidden", "false");
+  openOverlay(modal, () => closeOverlay(modal));
   listEl.innerHTML = "";
   metaEl.textContent = "";
 
@@ -1517,10 +1423,12 @@ document.getElementById("showPrizes")?.addEventListener("click", async () => {
       }
       else num = p.number || "";
       return `
-        <li class="prize-item">
-          <span class="name">${translatePrizeName(p.name)}</span>
-          <span class="num">${num}</span>
-          <span>${yen(p.amount)}</span>
+        <li class="list-row compact">
+          <span class="row-main">
+            <span class="row-title">${escapeHtml(translatePrizeName(p.name))}</span>
+            <span class="row-sub num">${escapeHtml(num)}</span>
+          </span>
+          <span class="row-end num">${yen(p.amount)}</span>
         </li>
       `;
     }).join("");
@@ -1530,47 +1438,37 @@ document.getElementById("showPrizes")?.addEventListener("click", async () => {
 });
 
 document.getElementById("prizeClose")?.addEventListener("click", () => {
-  const modal = document.getElementById("prizeModal");
-  if (!modal) return;
-  modal.classList.remove("is-open");
-  modal.setAttribute("aria-hidden", "true");
+  closeOverlay(document.getElementById("prizeModal"));
 });
 document.getElementById("add").addEventListener("click", () => {
   const groupInput = document.getElementById("group");
   const numberInput = document.getElementById("number");
-  const totalEl = document.getElementById("resultTotal");
-  const listEl = document.getElementById("resultList");
   if (!groupInput || !numberInput) return;
 
   const rawGroup = String(groupInput.value ?? "").trim();
   const rawNumber = String(numberInput.value ?? "").trim();
   if (!/^\d{1,3}$/.test(rawGroup)) {
-    if (totalEl) totalEl.textContent = `${t("error_prefix")}: ${t("error_group")}`;
+    showToast(`${t("error_prefix")}: ${t("error_group")}`, "err");
     return;
   }
   if (!isValidNumber(rawNumber, getBuyType())) {
-    if (totalEl) totalEl.textContent = `${t("error_prefix")}: ${t("error_number")}`;
+    showToast(`${t("error_prefix")}: ${t("error_number")}`, "err");
     return;
   }
 
   const items = buildEntries(rawGroup, rawNumber, getBuyType());
   addEntries(items);
-
-  if (totalEl) {
-    showToast(t("toast_added").replace("{count}", String(items.length)));
-  }
-  if (listEl) {
-    renderEntryList();
-  }
+  resetResultView();
+  renderEntryList();
+  showToast(t("toast_added").replace("{count}", String(items.length)), "ok");
 
   groupInput.value = "";
   numberInput.value = "";
-  // 触屏上不主动弹键盘（设计包 focusInput）
-  webappReady.then((m) => m?.focusInput(groupInput));
+  // 触屏上不主动弹键盘
+  focusInput(groupInput);
 });
 
 document.getElementById("check").addEventListener("click", async () => {
-  const totalEl = document.getElementById("resultTotal");
 
   try {
     const key = document.getElementById("round").value;
@@ -1597,7 +1495,7 @@ document.getElementById("check").addEventListener("click", async () => {
     renderResultList(results);
     showToast(t("toast_checked"));
   } catch (e) {
-    if (totalEl) totalEl.textContent = `${t("error_prefix")}: ${e.message || e}`;
+    setTotalText(`${t("error_prefix")}: ${e.message || e}`, true);
   }
 });
 
@@ -1611,26 +1509,22 @@ document.getElementById("resultList").addEventListener("click", (e) => {
   const [group, number] = key.split("-");
   const idx = entries.findIndex(en => en.group === group && en.number === number);
   if (idx >= 0) entries.splice(idx, 1);
-  const totalEl = document.getElementById("resultTotal");
-  if (totalEl) totalEl.textContent = t("added_count").replace("{count}", String(entries.length));
-  const listEl = document.getElementById("resultList");
-  if (listEl) {
+  if (lastResults) {
+    const rest = lastResults.filter(r => !(r.group === group && r.number === number));
+    if (rest.length) renderResultList(rest, { celebrate: false });
+    else {
+      resetResultView();
+      renderEntryList();
+    }
+  } else {
     renderEntryList();
   }
 });
 
 document.getElementById("clearList").addEventListener("click", () => {
   entries.splice(0, entries.length);
-  const totalEl = document.getElementById("resultTotal");
-  const listEl = document.getElementById("resultList");
-  const sortWrap = document.getElementById("sortWrap");
-  lastResults = null;
-  if (totalEl) totalEl.textContent = t("empty_list");
-  if (listEl) listEl.innerHTML = "";
-  if (sortWrap) {
-    sortWrap.classList.remove("is-visible");
-    sortWrap.setAttribute("aria-hidden", "true");
-  }
+  resetResultView();
+  renderEntryList();
   showToast(t("toast_cleared"));
 });
 
@@ -1762,19 +1656,54 @@ function triggerFireworks(rank = 8) {
   window.addEventListener("resize", resize, { once: true });
 }
 
-// 主屏 Web App：设计包 webapp.js（不可变版本）。页面 data-version 是部署时写入的提交号，
-// 与 /version.json 不同就自动刷新；本地直接打开时是占位符，不启用。
-const DESIGN_WEBAPP_URL = "https://design.szyyw.xyz/v0.33.3/webapp.js";
-const webappReady = import(DESIGN_WEBAPP_URL).catch(() => null);
-webappReady.then((m) => {
-  const current = document.documentElement.dataset.version;
-  if (!m || !current || current.startsWith("__")) return;
-  m.autoUpdate({
-    current,
+// ---------- 弹层（设计包 .overlay > .sheet，mountOverlay 管点遮罩 / Esc / 滚动锁 / 下拉关闭） ----------
+
+const overlayHandles = new Map();
+
+function openOverlay(el, onClose) {
+  if (!el || overlayHandles.has(el)) return;
+  el.hidden = false;
+  overlayHandles.set(el, mountOverlay(el, { onClose, dragClose: Boolean(el.querySelector(".sheet-grabber")) }));
+}
+
+function closeOverlay(el) {
+  if (!el) return;
+  overlayHandles.get(el)?.destroy();
+  overlayHandles.delete(el);
+  el.hidden = true;
+}
+
+// ---------- 启动 ----------
+
+{
+  const btn = document.getElementById("sortBtn");
+  const menu = document.getElementById("sortMenu");
+  if (btn && menu) sortMenu = attachMenu(btn, menu);
+}
+syncSortMenu();
+enhanceIcons();
+applyI18n(currentLang);
+
+// 工具位：明暗、外观（背景主题）、语言；不接门户 SSO（portal: null），外观只存本浏览器
+mountChrome({
+  background: document.querySelector(".bg-layer"),
+  persist: "localStorage",
+  cookiePrefix: "jumbo_",
+  locale: currentLang,
+  portal: null,
+  appearance: { dotField: { note: true, update: false } },
+  localeToggle: { locales: LANGS, onChange: setLang },
+});
+
+// 新版本上线后自动刷新：data-version 是部署时写入的提交号，/version.json 是线上版本；本地直接打开时是占位符，不启用
+const appVersion = document.documentElement.dataset.version;
+if (appVersion && !appVersion.startsWith("__")) {
+  autoUpdate({
+    current: appVersion,
     check: async () => {
       const res = await fetch("./version.json", { cache: "no-store" });
       if (!res.ok) return null;
       return (await res.json()).version;
     },
   });
-});
+}

@@ -9,10 +9,10 @@
 - 查看当回当选号码列表；中奖时显示中奖动画和金额明细。
 - 导入 / 导出：把号码列表编码成短文本，可复制、粘贴，或生成二维码 / 分享链接。
 - 拍照识别组和番号（浏览器端 OCR，识别不稳定，需人工确认）。
-- 界面语言：中文 / 日本語 / English；日间 / 夜间主题。
+- 界面语言：中文 / 日本語 / English（记住上次的选择）；浅色 / 深色 / 跟随系统，背景主题可选。可添加到手机主屏幕当独立 App 使用。
 
 ## 安装
-无需构建，没有包管理依赖。拍照识别和二维码分别从 CDN 加载 `tesseract.js@5.0.5` 与 `qrcodejs@1.0.0`，首次使用需联网。
+无需构建，没有包管理依赖。界面样式与组件来自设计包 `@szyyw/design`（从 `design.szyyw.xyz` 按版本加载，版本写在 `index.html` 的 import map 与样式表地址里）；拍照识别和二维码分别从 CDN 加载 `tesseract.js@5.0.5` 与 `qrcodejs@1.0.0`。首次使用需联网。
 
 ```bash
 git clone https://github.com/Szyoo/nenmatsu-jumbo-checker.git
