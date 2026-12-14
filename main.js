@@ -5,12 +5,21 @@ import { mountOverlay } from "@szyyw/design/overlay.js";
 import { attachMenu } from "@szyyw/design/menu.js";
 import { enhanceIcons, iconSvg } from "@szyyw/design/icons.js";
 import { autoUpdate, focusInput } from "@szyyw/design/webapp.js";
+import { armConfirm } from "@szyyw/design/confirm.js";
 import { frameRectFor, recognizeTicket, snapshot, warmUpOcr } from "./ocr.js";
 
-async function loadData(key) {
-  const res = await fetch(`./data/${key}.json`, { cache: "no-store" });
-  if (!res.ok) throw new Error(t("error_load").replace("{key}", key));
-  return await res.json();
+// 当选号数据按回号缓存（判定随输入自动刷新，避免每次都重新下载）；新数据随新版本上线，autoUpdate 会整页重载
+const dataCache = new Map();
+function loadData(key) {
+  if (!dataCache.has(key)) {
+    const pending = fetch(`./data/${key}.json`, { cache: "no-store" }).then(async (res) => {
+      if (!res.ok) throw new Error(t("error_load").replace("{key}", key));
+      return res.json();
+    });
+    pending.catch(() => dataCache.delete(key));
+    dataCache.set(key, pending);
+  }
+  return dataCache.get(key);
 }
 
 function pad6(s) {
@@ -155,8 +164,8 @@ function translatePrizeName(name) {
 
 const I18N = {
   ja: {
-    eyebrow: "Nenmatsu Jumbo Checker",
-    title: "年末ジャンボ 当せんチェッカー",
+    title: "年末ジャンボ",
+    subtitle: "当せんチェッカー",
     lead: "最新の当せん番号データで、組・番号を一発判定。",
     badge_years: "2024 / 2025",
     badge_note: "公式発表後に更新",
@@ -180,7 +189,6 @@ const I18N = {
     opt_2025_jumbo: "2025年 第1082回",
     opt_2024_mini: "2024年 第1032回",
     opt_2025_mini: "2025年 第1083回",
-    latest_btn: "最新へ",
     add_btn: "追加する",
     scan_btn: "撮影認識",
     sort_added: "追加順",
@@ -189,7 +197,8 @@ const I18N = {
     sort_group_number: "組・番号順",
     show_prizes: "当せん番号",
     prize_title: "当せん番号",
-    scan_btn_note: "撮影認識（テスト中・不安定）",
+    scan_btn: "撮影で読み取る",
+    scan_btn_note: "テスト中：認識が不安定なことがあります",
     scan_label: "撮影認識",
     scan_title: "認識結果",
     scan_tip: "票面の組と番号を合わせてください",
@@ -258,19 +267,15 @@ const I18N = {
     toast_copied: "コピーしました",
     toast_pasted: "貼り付けました",
     toast_added: "{count}件追加しました",
-    toast_latest: "最新回を選択しました",
     toast_generated: "書き出しテキストを生成しました",
     toast_applied: "導入しました",
     toast_cleared: "リストをクリアしました",
-    toast_checked: "判定しました",
     group_label: "組",
     number_label: "番号（6桁）",
     group_ph: "例: 110",
     number_ph: "例: 123456",
-    check_btn: "判定する",
     hint: "入力内容は保存されません。",
     result_title: "判定結果",
-    result_desc: "複数当せん時はすべて表示されます。",
     result_note: "結果は参考用です。最終的には販売店のスキャン結果をご確認ください。",
     footer_note: "毎年、当せん番号発表後に data/*.json を手動更新してください。",
     theme_day: "白昼",
@@ -280,9 +285,9 @@ const I18N = {
     header_round: "回号",
     header_input: "入力",
     won: "当せん",
-    total: "合計",
+    summary: "{count}枚 · 当せん {wins}枚 · 合計 {total}",
+    clear_armed: "もう一度押してクリア",
     added: "追加しました",
-    added_count: "{count}件追加",
     clear_btn: "リストをクリア",
     empty_list: "まだ追加がありません",
     item_prefix: "番号",
@@ -292,8 +297,8 @@ const I18N = {
     error_load: "data/{key}.json を読み込めませんでした"
   },
   zh: {
-    eyebrow: "Nenmatsu Jumbo Checker",
-    title: "年末ジャンボ 中奖查询",
+    title: "年末ジャンボ",
+    subtitle: "中奖查询",
     lead: "使用最新开奖数据，快速判定组别与号码。",
     badge_years: "2024 / 2025",
     badge_note: "官方发布后更新",
@@ -317,7 +322,6 @@ const I18N = {
     opt_2025_jumbo: "2025年 第1082回",
     opt_2024_mini: "2024年 第1032回",
     opt_2025_mini: "2025年 第1083回",
-    latest_btn: "最新",
     add_btn: "追加",
     scan_btn: "拍照识别",
     sort_added: "按添加顺序",
@@ -326,7 +330,8 @@ const I18N = {
     sort_group_number: "按组和番号",
     show_prizes: "当选号",
     prize_title: "当选号",
-    scan_btn_note: "拍照识别（测试中不稳定）",
+    scan_btn: "拍照识别",
+    scan_btn_note: "测试中：识别可能不稳定",
     scan_label: "拍照识别",
     scan_title: "识别结果",
     scan_tip: "请对准票面中的组和号",
@@ -395,19 +400,15 @@ const I18N = {
     toast_copied: "已复制",
     toast_pasted: "已粘贴",
     toast_added: "已追加 {count} 个",
-    toast_latest: "已切换到最新回",
     toast_generated: "已生成导出文本",
     toast_applied: "已导入",
     toast_cleared: "已清空列表",
-    toast_checked: "已判定",
     group_label: "组",
     number_label: "号码（6位）",
     group_ph: "例: 110",
     number_ph: "例: 123456",
-    check_btn: "开始判定",
     hint: "输入内容不会被保存。",
     result_title: "判定结果",
-    result_desc: "如同时中奖，将全部显示。",
     result_note: "结果仅供参考，以实际彩票站扫码结果为准。",
     footer_note: "每年官方公布后请手动更新 data/*.json。",
     theme_day: "白昼",
@@ -417,9 +418,9 @@ const I18N = {
     header_round: "回号",
     header_input: "输入",
     won: "中奖",
-    total: "合计",
+    summary: "{count} 张 · 中奖 {wins} 张 · 合计 {total}",
+    clear_armed: "再点一次清空",
     added: "已追加",
-    added_count: "已追加 {count} 个",
     clear_btn: "清空列表",
     empty_list: "暂无追加号码",
     item_prefix: "号码",
@@ -429,8 +430,8 @@ const I18N = {
     error_load: "无法读取 data/{key}.json"
   },
   en: {
-    eyebrow: "Nenmatsu Jumbo Checker",
-    title: "Nenmatsu Jumbo Prize Checker",
+    title: "Nenmatsu Jumbo",
+    subtitle: "Prize Checker",
     lead: "Check your group and number against the latest results.",
     badge_years: "2024 / 2025",
     badge_note: "Updated after official release",
@@ -454,10 +455,10 @@ const I18N = {
     opt_2025_jumbo: "2025 · Round 1082",
     opt_2024_mini: "2024 · Round 1032",
     opt_2025_mini: "2025 · Round 1083",
-    latest_btn: "Latest",
     add_btn: "Add",
     scan_btn: "Scan",
-    scan_btn_note: "Scan (beta, unstable)",
+    scan_btn: "Scan ticket",
+    scan_btn_note: "Beta: recognition may be unreliable",
     sort_added: "Added order",
     sort_amount_desc: "Amount (high → low)",
     sort_amount_asc: "Amount (low → high)",
@@ -532,19 +533,15 @@ const I18N = {
     toast_copied: "Copied",
     toast_pasted: "Pasted",
     toast_added: "Added {count}",
-    toast_latest: "Switched to latest round",
     toast_generated: "Export code generated",
     toast_applied: "Imported",
     toast_cleared: "List cleared",
-    toast_checked: "Checked",
     group_label: "Group",
     number_label: "Number (6 digits)",
     group_ph: "e.g. 110",
     number_ph: "e.g. 123456",
-    check_btn: "Check",
     hint: "Your inputs are not stored.",
     result_title: "Result",
-    result_desc: "All matching prizes will be shown.",
     result_note: "Results are for reference only; please rely on the official scan at the lottery counter.",
     footer_note: "Update data/*.json after official results are announced.",
     theme_day: "Day",
@@ -554,9 +551,9 @@ const I18N = {
     header_round: "Round",
     header_input: "Input",
     won: "Prizes",
-    total: "Total",
+    summary: "{count} tickets · {wins} won · Total {total}",
+    clear_armed: "Tap again to clear",
     added: "Added",
-    added_count: "Added {count}",
     clear_btn: "Clear list",
     empty_list: "No entries yet",
     item_prefix: "Number",
@@ -572,6 +569,8 @@ const LANGS = ["zh", "ja", "en"];
 let currentLang = readSavedLang();
 let currentSort = "added";
 let lastResults = null;
+let judgeSeq = 0;
+const celebrated = new Set();
 const entries = [];
 let winTimer = null;
 let winActive = false;
@@ -704,11 +703,9 @@ function applyI18n(lang) {
     const k = el.getAttribute("data-i18n-title");
     if (k) el.setAttribute("title", t(k));
   });
-  if (lastResults) {
-    renderResultList(lastResults, { celebrate: false });
-  } else {
-    renderEntryList();
-  }
+  if (lastResults) renderResultList(lastResults, { celebrate: false });
+  else refreshResults();
+  mountClearConfirm();
 }
 
 function setLang(lang) {
@@ -721,8 +718,7 @@ function setLang(lang) {
 function setupRoundSwitch() {
   const roundSelect = document.getElementById("round");
   const typeButtons = Array.from(document.querySelectorAll(".type-btn"));
-  const latestBtn = document.getElementById("latest");
-  if (!roundSelect || typeButtons.length === 0 || !latestBtn) return;
+  if (!roundSelect || typeButtons.length === 0) return;
 
   const allOptions = Array.from(roundSelect.options).map(opt => opt.cloneNode(true));
 
@@ -735,6 +731,7 @@ function setupRoundSwitch() {
     filtered.forEach(opt => roundSelect.appendChild(opt.cloneNode(true)));
     const latest = getLatestOption(type);
     if (latest) roundSelect.value = latest.value;
+    refreshResults();
   }
 
   function getLatestOption(type) {
@@ -754,15 +751,7 @@ function setupRoundSwitch() {
     btn.addEventListener("click", () => setActiveType(btn.dataset.type));
   });
 
-  latestBtn.addEventListener("click", () => {
-    const active = typeButtons.find(btn => btn.getAttribute("aria-pressed") === "true");
-    const type = active ? active.dataset.type : "jumbo";
-    const latest = getLatestOption(type);
-    if (latest) {
-      roundSelect.value = latest.value;
-      showToast(t("toast_latest"));
-    }
-  });
+  roundSelect.addEventListener("change", () => refreshResults());
 
   const current = roundSelect.selectedOptions[0];
   setActiveType(current ? current.dataset.type : "jumbo");
@@ -778,8 +767,7 @@ function importFromUrl() {
   if (!items || items.length === 0) return;
   entries.splice(0, entries.length);
   addEntries(items);
-  resetResultView();
-  renderEntryList();
+  refreshResults();
   const input = document.getElementById("exportInput");
   if (input) input.value = code;
   showToast(t("toast_applied"));
@@ -894,32 +882,39 @@ function removeButton() {
   return `<button class="btn-icon remove" type="button" aria-label="${escapeHtml(t("remove_label"))}" title="${escapeHtml(t("remove_label"))}">${iconSvg("x")}</button>`;
 }
 
-function setSortVisible(visible) {
-  const sortWrap = document.getElementById("sortWrap");
-  if (sortWrap) sortWrap.hidden = !visible;
+// 列表为空时收起排序和清空
+function setListToolsVisible(visible) {
+  document.getElementById("sortWrap").hidden = !visible;
+  document.getElementById("clearList").hidden = !visible;
   if (!visible) sortMenu?.close();
 }
 
-function renderEntryList() {
-  const listEl = document.getElementById("resultList");
-  if (!listEl) return;
+// 号码列表一变（追加、删除、导入、切换回号）就按当前回号重新判定，不再需要「判定」按钮。
+// 每个回号里的每个中奖号码只庆祝一次：删掉别的号码、切换语言或排序不会再放烟花
+async function refreshResults() {
+  const seq = ++judgeSeq;
   if (entries.length === 0) {
-    setTotalText(t("empty_list"));
-    listEl.innerHTML = "";
+    renderResultList([]);
     return;
   }
-  setTotalText(t("added_count").replace("{count}", String(entries.length)));
-  listEl.innerHTML = entries.map(e => `
-      <li class="list-row compact result-item" data-key="${e.group}-${e.number}">
-        <span class="row-main"><span class="row-title num">${escapeHtml(formatGroupNumber(e.group, e.number))}</span></span>
-        <span class="row-end">${removeButton()}</span>
-      </li>
-    `).join("");
-}
-
-function resetResultView() {
-  setSortVisible(false);
-  lastResults = null;
+  const key = document.getElementById("round").value;
+  try {
+    const data = await loadData(key);
+    if (seq !== judgeSeq) return;
+    const results = entries.map(entry => ({ ...entry, ...checkWin(entry, data) }));
+    let fresh = false;
+    results.forEach(r => {
+      if (r.total <= 0) return;
+      const id = `${key}:${r.group}-${r.number}`;
+      if (!celebrated.has(id)) {
+        celebrated.add(id);
+        fresh = true;
+      }
+    });
+    renderResultList(results, { celebrate: fresh });
+  } catch (e) {
+    if (seq === judgeSeq) setTotalText(`${t("error_prefix")}: ${e.message || e}`, true);
+  }
 }
 
 function renderResultList(results = [], { celebrate = true } = {}) {
@@ -927,19 +922,21 @@ function renderResultList(results = [], { celebrate = true } = {}) {
   if (!listEl) return;
 
   if (results.length === 0) {
+    lastResults = null;
     setTotalText(t("empty_list"));
     listEl.innerHTML = "";
-    setSortVisible(false);
+    setListToolsVisible(false);
     return;
   }
 
   lastResults = results;
-  setSortVisible(true);
+  setListToolsVisible(true);
 
   const display = sortResults(results, currentSort);
   const total = results.reduce((sum, r) => sum + r.total, 0);
   const bestRank = getBestRank(results);
-  setTotalText(`${t("total")}: ${yen(total)}`);
+  const wins = results.filter(r => r.total > 0).length;
+  setTotalText(formatTemplate("summary", { count: results.length, wins, total: yen(total) }));
   if (celebrate && total > 0) {
     if (bestRank < 7) {
       showWinOverlay(total, results, bestRank);
@@ -951,14 +948,13 @@ function renderResultList(results = [], { celebrate = true } = {}) {
     const win = r.total > 0;
     const prizes = win ? (r.hits || []).map(h => translatePrizeName(h.name)).join(" · ") : "";
     return `
-      <li class="list-row compact result-item" data-key="${r.group}-${r.number}">
-        <span class="row-lead"><span class="dot ${win ? "warn" : "idle"}"></span></span>
+      <li class="list-row compact result-item${win ? " ok" : ""}" data-key="${r.group}-${r.number}">
         <span class="row-main">
           <span class="row-title num">${escapeHtml(formatGroupNumber(r.group, r.number))}</span>
           ${prizes ? `<span class="row-sub">${escapeHtml(prizes)}</span>` : ""}
         </span>
         <span class="row-end">
-          <span class="result-amount num${win ? " is-win" : ""}">${yen(r.total)}</span>
+          <span class="result-amount num${win ? " is-win" : " muted"}">${yen(r.total)}</span>
           ${removeButton()}
         </span>
       </li>
@@ -1145,10 +1141,7 @@ document.getElementById("scanConfirm").addEventListener("click", () => {
   scanState.number = numberVal;
   if (!scanState.group || !scanState.number) return;
   addEntries(buildEntries(scanState.group, scanState.number, getBuyType()));
-  const listEl = document.getElementById("resultList");
-  if (listEl) {
-    renderEntryList();
-  }
+  refreshResults();
   closeScanModal();
 });
 
@@ -1211,8 +1204,7 @@ document.getElementById("exportApply")?.addEventListener("click", () => {
   }
   entries.splice(0, entries.length);
   addEntries(items);
-  resetResultView();
-  renderEntryList();
+  refreshResults();
   showToast(t("toast_applied"));
 });
 
@@ -1392,8 +1384,7 @@ document.getElementById("add").addEventListener("click", () => {
 
   const items = buildEntries(rawGroup, rawNumber, getBuyType());
   addEntries(items);
-  resetResultView();
-  renderEntryList();
+  refreshResults();
   showToast(t("toast_added").replace("{count}", String(items.length)), "ok");
 
   groupInput.value = "";
@@ -1402,36 +1393,20 @@ document.getElementById("add").addEventListener("click", () => {
   focusInput(groupInput);
 });
 
-document.getElementById("check").addEventListener("click", async () => {
-
-  try {
-    const key = document.getElementById("round").value;
-    const data = await loadData(key);
-
-    const rawGroup = String(document.getElementById("group").value ?? "").trim();
-    const rawNumber = String(document.getElementById("number").value ?? "").trim();
-    if (rawGroup || rawNumber) {
-      if (!/^\d{1,3}$/.test(rawGroup)) throw new Error(t("error_group"));
-      if (!isValidNumber(rawNumber, getBuyType())) throw new Error(t("error_number"));
-      addEntries(buildEntries(rawGroup, rawNumber, getBuyType()));
+// 组号输满 3 位跳到番号；两个框里按回车直接追加（键盘本来就开着，跳格不会额外弹键盘）
+{
+  const groupInput = document.getElementById("group");
+  const numberInput = document.getElementById("number");
+  groupInput.addEventListener("input", () => {
+    if (/^\d{3}$/.test(groupInput.value)) numberInput.focus();
+  });
+  [groupInput, numberInput].forEach(el => el.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      document.getElementById("add").click();
     }
-
-    if (entries.length === 0) {
-      renderResultList([]);
-      showToast(t("toast_checked"));
-      return;
-    }
-
-    const results = entries.map(entry => {
-      const { hits, total } = checkWin(entry, data);
-      return { ...entry, hits, total };
-    });
-    renderResultList(results);
-    showToast(t("toast_checked"));
-  } catch (e) {
-    setTotalText(`${t("error_prefix")}: ${e.message || e}`, true);
-  }
-});
+  }));
+}
 
 document.getElementById("resultList").addEventListener("click", (e) => {
   const btn = e.target.closest(".remove");
@@ -1443,24 +1418,23 @@ document.getElementById("resultList").addEventListener("click", (e) => {
   const [group, number] = key.split("-");
   const idx = entries.findIndex(en => en.group === group && en.number === number);
   if (idx >= 0) entries.splice(idx, 1);
-  if (lastResults) {
-    const rest = lastResults.filter(r => !(r.group === group && r.number === number));
-    if (rest.length) renderResultList(rest, { celebrate: false });
-    else {
-      resetResultView();
-      renderEntryList();
-    }
-  } else {
-    renderEntryList();
-  }
+  refreshResults();
 });
 
-document.getElementById("clearList").addEventListener("click", () => {
-  entries.splice(0, entries.length);
-  resetResultView();
-  renderEntryList();
-  showToast(t("toast_cleared"));
-});
+// 清空要连点两次（设计包 armConfirm），文案随语言切换重新挂
+let clearConfirm = null;
+function mountClearConfirm() {
+  clearConfirm?.destroy();
+  clearConfirm = armConfirm(document.getElementById("clearList"), {
+    locale: currentLang,
+    label: t("clear_armed"),
+    onConfirm: () => {
+      entries.splice(0, entries.length);
+      refreshResults();
+      showToast(t("toast_cleared"));
+    },
+  });
+}
 
 let fwRunning = false;
 function getBestRank(results) {

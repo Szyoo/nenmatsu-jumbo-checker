@@ -37,6 +37,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
+  min-height: var(--h-md);
 }
 
 .result-tools {
@@ -45,9 +46,10 @@
   gap: var(--sp-2);
 }
 
+/* 摘要行：「3 枚 · 当せん 1 枚 · 合計 …」，右侧是排序和清空 */
 .result-total {
-  margin: var(--sp-3) 0 var(--sp-2);
-  font-size: var(--fs-title);
+  margin: 0;
+  min-width: 0;
   font-weight: 600;
 }
 

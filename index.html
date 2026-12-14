@@ -32,9 +32,9 @@
   </script>
   <!-- 设计包 @szyyw/design：版本只写在这里（import map 与两张样式表），main.js 里写 "@szyyw/design/xxx.js" -->
   <link rel="preconnect" href="https://design.szyyw.xyz" crossorigin />
-  <script type="importmap">{ "imports": { "@szyyw/design/": "https://design.szyyw.xyz/v0.33.3/" } }</script>
-  <link rel="stylesheet" href="https://design.szyyw.xyz/v0.33.3/tokens.css" />
-  <link rel="stylesheet" href="https://design.szyyw.xyz/v0.33.3/components.css" />
+  <script type="importmap">{ "imports": { "@szyyw/design/": "https://design.szyyw.xyz/v0.34.1/" } }</script>
+  <link rel="stylesheet" href="https://design.szyyw.xyz/v0.34.1/tokens.css" />
+  <link rel="stylesheet" href="https://design.szyyw.xyz/v0.34.1/components.css" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -44,8 +44,8 @@
   <div class="app-frame">
     <header class="app-header">
       <div class="app-brand">
-        <h1 class="app-title" data-i18n="title">年末ジャンボ 当せんチェッカー</h1>
-        <p class="app-sub" data-i18n="eyebrow">Nenmatsu Jumbo Checker</p>
+        <h1 class="app-title one-line" data-i18n="title">年末ジャンボ</h1>
+        <p class="app-sub" data-i18n="subtitle">当せんチェッカー</p>
       </div>
     </header>
 
@@ -68,7 +68,6 @@
                 <option value="2024_mini_1032" data-type="mini" data-year="2024" data-round="1032" data-i18n="opt_2024_mini">2024 年末ジャンボミニ（第1032回）</option>
                 <option value="2025_mini_1083" data-type="mini" data-year="2025" data-round="1083" data-i18n="opt_2025_mini">2025 年末ジャンボミニ（第1083回）</option>
               </select>
-              <button id="latest" class="btn-ghost" type="button" data-i18n="latest_btn">最新へ</button>
               <button id="showPrizes" class="btn-ghost" type="button" data-i18n="show_prizes">当选号</button>
             </div>
           </div>
@@ -99,9 +98,36 @@
             </div>
             <div class="actions entry-actions">
               <button id="add" class="btn" type="button" data-i18n="add_btn">追加する</button>
-              <button id="scan" class="btn-ghost" type="button" data-i18n="scan_btn_note">拍照识别（测试中不稳定）</button>
+              <button id="scan" class="btn-ghost" type="button" data-i18n-title="scan_btn_note"><i data-icon="scan"></i><span data-i18n="scan_btn">撮影で読み取る</span><span class="badge neutral">β</span></button>
             </div>
             <p class="hint" data-i18n="hint">入力内容は保存されません。</p>
+          </div>
+        </details>
+      </section>
+
+      <section class="glass panel">
+        <details class="disclosure flush" open>
+          <summary data-i18n="section_result">判定结果</summary>
+          <div class="disclosure-body">
+            <div class="result-head">
+              <p id="resultTotal" class="result-total num" aria-live="polite">--</p>
+              <div class="result-tools">
+                <div id="sortWrap" class="menu-wrap" hidden>
+                <button id="sortBtn" class="btn-ghost btn-small" type="button" aria-haspopup="menu" data-i18n-aria="sort_label" data-i18n-title="sort_label">
+                  <i data-icon="chevrons-up-down"></i>
+                </button>
+                <div id="sortMenu" class="menu" role="menu" hidden>
+                  <button type="button" class="menu-item" role="menuitem" data-sort="added" data-i18n="sort_added">按添加顺序</button>
+                  <button type="button" class="menu-item" role="menuitem" data-sort="amount_desc" data-i18n="sort_amount_desc">金额从大到小</button>
+                  <button type="button" class="menu-item" role="menuitem" data-sort="amount_asc" data-i18n="sort_amount_asc">金额从小到大</button>
+                  <button type="button" class="menu-item" role="menuitem" data-sort="group_number" data-i18n="sort_group_number">按组和番号</button>
+                </div>
+                </div>
+                <button id="clearList" class="btn-ghost btn-small" type="button" data-i18n="clear_btn">リストをクリア</button>
+              </div>
+            </div>
+            <ul id="resultList" class="list divided"></ul>
+            <p class="hint" data-i18n="result_note">结果仅供参考，以实际彩票站扫码结果为准。</p>
           </div>
         </details>
       </section>
@@ -126,36 +152,6 @@
                 <button id="exportPaste" class="btn-ghost" type="button" data-i18n="export_paste">粘贴</button>
                 <button id="exportApply" class="btn" type="button" data-i18n="export_apply">应用</button>
               </div>
-            </div>
-          </div>
-        </details>
-      </section>
-
-      <section class="glass panel">
-        <details class="disclosure flush" open>
-          <summary data-i18n="section_result">判定结果</summary>
-          <div class="disclosure-body">
-            <div class="result-head">
-              <button id="check" class="btn" type="button" data-i18n="check_btn">判定する</button>
-              <div class="result-tools">
-                <div id="sortWrap" class="menu-wrap" hidden>
-                <button id="sortBtn" class="btn-ghost btn-small" type="button" aria-haspopup="menu" data-i18n-aria="sort_label" data-i18n-title="sort_label">
-                  <i data-icon="chevrons-up-down"></i>
-                </button>
-                <div id="sortMenu" class="menu" role="menu" hidden>
-                  <button type="button" class="menu-item" role="menuitem" data-sort="added" data-i18n="sort_added">按添加顺序</button>
-                  <button type="button" class="menu-item" role="menuitem" data-sort="amount_desc" data-i18n="sort_amount_desc">金额从大到小</button>
-                  <button type="button" class="menu-item" role="menuitem" data-sort="amount_asc" data-i18n="sort_amount_asc">金额从小到大</button>
-                  <button type="button" class="menu-item" role="menuitem" data-sort="group_number" data-i18n="sort_group_number">按组和番号</button>
-                </div>
-                </div>
-                <button id="clearList" class="btn-ghost btn-small" type="button" data-i18n="clear_btn">リストをクリア</button>
-              </div>
-            </div>
-            <p class="hint" data-i18n="result_note">结果仅供参考，以实际彩票站扫码结果为准。</p>
-            <div class="result-box" aria-live="polite">
-              <p id="resultTotal" class="result-total num" data-i18n="result_desc">ここに結果が表示されます</p>
-              <ul id="resultList" class="list divided"></ul>
             </div>
           </div>
         </details>
